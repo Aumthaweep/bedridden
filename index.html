@@ -13,12 +13,8 @@
   <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <style>
     body { font-family: 'Sarabun', sans-serif; }
-    #map { height: 500px; width: 100%; border-radius: 0.75rem; z-index: 1; }
+    #map { height: 550px; width: 100%; border-radius: 0.75rem; z-index: 1; }
     .custom-pin { display: flex; align-items: center; justify-content: center; border-radius: 50%; border: 2px solid white; box-shadow: 0 2px 6px rgba(0,0,0,0.4); color: white; font-weight: bold; font-size: 12px; }
-    #formModal input,
-    #formModal select {
-      scroll-margin-top: 80px;
-    }
   </style>
 </head>
 <body class="bg-slate-50 text-slate-800">
@@ -29,7 +25,7 @@
       <div class="w-14 h-14 bg-teal-100 text-teal-600 rounded-full flex items-center justify-center mx-auto mb-3 text-2xl">🔒</div>
       <h2 class="text-xl font-bold text-slate-800">ยืนยันตัวตนเจ้าหน้าที่</h2>
       <p class="text-sm text-slate-500 mb-4">กรุณากรอกรหัส PIN เพื่อเข้าดูข้อมูลผู้ป่วย (PDPA)</p>
-      <input id="pinInput" type="password" inputmode="numeric" maxlength="6" placeholder="รหัส PIN (ค่าเริ่มต้น: 1234)"
+      <input id="pinInput" type="password" inputmode="numeric" maxlength="6" placeholder="กรอกรหัส PIN"
         class="w-full text-center text-2xl tracking-widest border border-slate-300 rounded-xl px-4 py-2 mb-3 focus:outline-none focus:ring-2 focus:ring-teal-500"
         onkeydown="if(event.key==='Enter') checkPin()">
       <button onclick="checkPin()" class="w-full bg-teal-600 hover:bg-teal-700 text-white font-semibold py-2.5 rounded-xl transition">เข้าสู่ระบบ</button>
@@ -79,10 +75,10 @@
 
     <!-- Filters -->
     <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 mb-6 flex flex-col md:flex-row gap-3">
-      <input id="searchInput" type="text" placeholder="🔍 ค้นหาชื่อ, ผู้ดูแล, อุปกรณ์..." oninput="applyFilters()"
+      <input id="searchInput" type="text" placeholder="🔍 ค้นหาชื่อ, บ้านเลขที่, หมู่, ตำบล, ผู้ดูแล, อุปกรณ์..." oninput="applyFilters()"
         class="flex-1 border border-slate-300 rounded-xl px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">
       <select id="filterVillage" onchange="applyFilters()" class="border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">
-        <option value="">ทุกหมู่บ้าน/ตำบล</option>
+        <option value="">ทุกตำบล</option>
       </select>
       <select id="filterGroup" onchange="applyFilters()" class="border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">
         <option value="">ทุกกลุ่มผู้ป่วย</option>
@@ -121,7 +117,7 @@
           <thead class="bg-slate-100 text-slate-600 uppercase text-xs">
             <tr>
               <th class="px-4 py-3">ชื่อ-สกุล</th>
-              <th class="px-4 py-3">หมู่บ้าน/ตำบล</th>
+              <th class="px-4 py-3">ที่อยู่ (บ้านเลขที่ / หมู่ / ตำบล)</th>
               <th class="px-4 py-3">กลุ่ม / คะแนน</th>
               <th class="px-4 py-3">อุปกรณ์/การรักษาพิเศษ</th>
               <th class="px-4 py-3">ผู้ดูแล / เบอร์โทร</th>
@@ -135,96 +131,130 @@
     </div>
   </div>
 
-  <!-- Form Modal (Fixed Mobile Scroll) -->
-  <div id="formModal" class="fixed inset-0 bg-slate-900/60 z-50 hidden overflow-y-auto overscroll-contain p-3 sm:p-4">
-    <div class="min-h-full flex items-start justify-center py-2 sm:py-6">
-      <div class="bg-white rounded-2xl shadow-xl max-w-2xl w-full p-4 sm:p-6 mb-20">
-        <div class="sticky top-0 bg-white z-10 flex justify-between items-center mb-4 pb-2 border-b -mx-4 px-4 sm:-mx-6 sm:px-6 pt-1">
-          <h3 id="modalTitle" class="text-lg sm:text-xl font-bold text-teal-700">เพิ่มข้อมูลผู้ป่วย</h3>
-          <button type="button" onclick="closeFormModal()" class="text-slate-400 hover:text-slate-600 text-2xl leading-none px-2">&times;</button>
-        </div>
-
-        <form id="patientForm" onsubmit="savePatient(event)" class="space-y-4">
-          <input type="hidden" id="fID">
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
+  <!-- Form Modal -->
+  <div id="formModal" class="fixed inset-0 bg-slate-900/60 z-50 hidden flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl shadow-xl max-w-2xl w-full p-6 my-8">
+      <div class="flex justify-between items-center mb-4 pb-2 border-b">
+        <h3 id="modalTitle" class="text-xl font-bold text-teal-700">เพิ่มข้อมูลผู้ป่วย</h3>
+        <button onclick="closeFormModal()" class="text-slate-400 hover:text-slate-600 text-2xl">&times;</button>
+      </div>
+      <form id="patientForm" onsubmit="savePatient(event)" class="space-y-4">
+        <input type="hidden" id="fID">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="md:col-span-2 grid grid-cols-1 md:grid-cols-4 gap-3">
+            <div class="md:col-span-3">
               <label class="block text-sm font-medium mb-1">ชื่อ-สกุล *</label>
-              <input id="fName" required type="text" placeholder="เช่น นายใจดี มีสุข"
-                class="w-full border rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-teal-500">
+              <input id="fName" required type="text" class="w-full border rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-teal-500">
             </div>
             <div>
-              <label class="block text-sm font-medium mb-1">หมู่บ้าน/ตำบล *</label>
-              <input id="fVillage" required type="text" placeholder="เช่น หมู่ 1 บ้าน..."
-                class="w-full border rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-teal-500">
+              <label class="block text-sm font-medium mb-1">อายุ (ปี)</label>
+              <input id="fAge" type="number" min="0" max="150" placeholder="เช่น 75" class="w-full border rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-teal-500">
+            </div>
+          </div>
+
+          <!-- แยกช่องกรอกที่อยู่: บ้านเลขที่ / หมู่ / ตำบล -->
+          <div class="md:col-span-2 grid grid-cols-1 md:grid-cols-3 gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
+            <div>
+              <label class="block text-sm font-medium mb-1">บ้านเลขที่ *</label>
+              <input id="fHouseNo" required type="text" placeholder="เช่น 12/3" class="w-full border rounded-xl px-3 py-2 text-sm bg-white focus:ring-2 focus:ring-teal-500">
             </div>
             <div>
-              <label class="block text-sm font-medium mb-1">กลุ่มผู้ป่วย *</label>
-              <select id="fGroup" class="w-full border rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-teal-500">
-                <option value="ติดเตียง">ติดเตียง</option>
-                <option value="ติดบ้าน">ติดบ้าน</option>
-              </select>
+              <label class="block text-sm font-medium mb-1">หมู่ *</label>
+              <input id="fMoo" required type="text" placeholder="เช่น 1" class="w-full border rounded-xl px-3 py-2 text-sm bg-white focus:ring-2 focus:ring-teal-500">
             </div>
-            <div class="grid grid-cols-2 gap-2">
-              <div>
-                <label class="block text-sm font-medium mb-1">คะแนน ADL (0-20)</label>
-                <input id="fADL" type="number" min="0" max="20" class="w-full border rounded-xl px-3 py-2 text-sm">
-              </div>
-              <div>
-                <label class="block text-sm font-medium mb-1">PPS Score (%)</label>
-                <input id="fPPS" type="number" min="0" max="100" step="10" class="w-full border rounded-xl px-3 py-2 text-sm">
-              </div>
+            <div>
+              <label class="block text-sm font-medium mb-1">ตำบล *</label>
+              <input id="fSubdistrict" required type="text" placeholder="เช่น บ้านจัว" class="w-full border rounded-xl px-3 py-2 text-sm bg-white focus:ring-2 focus:ring-teal-500">
             </div>
           </div>
 
           <div>
-            <label class="block text-sm font-medium mb-1">อุปกรณ์/การรักษาพิเศษ (เช่น แผลกดทับ, ท่อหลอดลมคอ, ออกซิเจน)</label>
-            <input id="fEquipment" type="text" placeholder="คั่นด้วยเครื่องหมายจุลภาค เช่น แผลกดทับ, ออกซิเจน" class="w-full border rounded-xl px-3 py-2 text-sm">
+            <label class="block text-sm font-medium mb-1">กลุ่มผู้ป่วย *</label>
+            <select id="fGroup" class="w-full border rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-teal-500">
+              <option value="ติดเตียง">ติดเตียง</option>
+              <option value="ติดบ้าน">ติดบ้าน</option>
+            </select>
           </div>
-
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div class="grid grid-cols-2 gap-2">
             <div>
-              <label class="block text-sm font-medium mb-1">ชื่อผู้ดูแล</label>
-              <input id="fCaregiver" type="text" class="w-full border rounded-xl px-3 py-2 text-sm">
-            </div>
-            <div>
-              <label class="block text-sm font-medium mb-1">เบอร์โทรผู้ดูแล</label>
-              <input id="fPhone" type="tel" class="w-full border rounded-xl px-3 py-2 text-sm">
+              <label class="block text-sm font-medium mb-1">คะแนน ADL (0-20)</label>
+              <input id="fADL" type="number" min="0" max="20" class="w-full border rounded-xl px-3 py-2 text-sm">
             </div>
             <div>
-              <label class="block text-sm font-medium mb-1">วันเยี่ยมล่าสุด</label>
-              <input id="fLastVisit" type="date" class="w-full border rounded-xl px-3 py-2 text-sm">
+              <label class="block text-sm font-medium mb-1">PPS Score (%)</label>
+              <input id="fPPS" type="number" min="0" max="100" step="10" class="w-full border rounded-xl px-3 py-2 text-sm">
             </div>
           </div>
+        </div>
 
-          <div class="bg-slate-50 p-3 rounded-xl border border-slate-200">
-            <div class="flex flex-wrap justify-between items-center gap-2 mb-2">
-              <label class="text-sm font-medium text-slate-700">📍 พิกัดบ้านผู้ป่วย (Latitude, Longitude)</label>
-              <button type="button" onclick="getCurrentLocation()" class="text-xs bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg transition">
-                ดึงพิกัด GPS ปัจจุบัน
-              </button>
-            </div>
-            <div class="grid grid-cols-2 gap-3">
-              <input id="fLat" type="text" placeholder="เช่น 17.88234" class="w-full border rounded-lg px-3 py-2 text-sm bg-white">
-              <input id="fLng" type="text" placeholder="เช่น 99.33456" class="w-full border rounded-lg px-3 py-2 text-sm bg-white">
-            </div>
-            <p class="text-xs text-slate-500 mt-1">* กด "ดึงพิกัด GPS ปัจจุบัน" ขณะอยู่หน้าบ้าน หรือกรอกพิกัดจาก Google Maps ได้เลย</p>
-          </div>
+        <div>
+          <label class="block text-sm font-medium mb-1">อุปกรณ์/การรักษาพิเศษ (เช่น แผลกดทับ, ท่อหลอดลมคอ, ออกซิเจน)</label>
+          <input id="fEquipment" type="text" placeholder="คั่นด้วยเครื่องหมายจุลภาค เช่น แผลกดทับ, ออกซิเจน" class="w-full border rounded-xl px-3 py-2 text-sm">
+        </div>
 
-          <div class="flex justify-end gap-2 pt-3 border-t">
-            <button type="button" onclick="closeFormModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 rounded-xl text-sm font-medium">ยกเลิก</button>
-            <button type="submit" id="btnSave" class="px-5 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-sm font-medium">💾 บันทึกข้อมูล</button>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div>
+            <label class="block text-sm font-medium mb-1">ชื่อผู้ดูแล</label>
+            <input id="fCaregiver" type="text" class="w-full border rounded-xl px-3 py-2 text-sm">
           </div>
-        </form>
-      </div>
+          <div>
+            <label class="block text-sm font-medium mb-1">เบอร์โทรผู้ดูแล</label>
+            <input id="fPhone" type="tel" class="w-full border rounded-xl px-3 py-2 text-sm">
+          </div>
+          <div>
+            <label class="block text-sm font-medium mb-1">วันเยี่ยมล่าสุด</label>
+            <input id="fLastVisit" type="date" class="w-full border rounded-xl px-3 py-2 text-sm">
+          </div>
+        </div>
+
+        <div class="bg-slate-50 p-3 rounded-xl border border-slate-200">
+          <div class="flex flex-wrap justify-between items-center gap-2 mb-2">
+            <label class="text-sm font-medium text-slate-700">📍 พิกัดบ้านผู้ป่วย (Latitude, Longitude)</label>
+            <button type="button" onclick="getCurrentLocation()" class="text-xs bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg transition">
+              ดึงพิกัด GPS ปัจจุบัน
+            </button>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <input id="fLat" type="text" placeholder="เช่น 17.88234" class="w-full border rounded-lg px-3 py-2 text-sm bg-white">
+            <input id="fLng" type="text" placeholder="เช่น 99.33456" class="w-full border rounded-lg px-3 py-2 text-sm bg-white">
+          </div>
+          <p class="text-xs text-slate-500 mt-1">* กด "ดึงพิกัด GPS ปัจจุบัน" ขณะอยู่หน้าบ้าน หรือกรอกพิกัดจาก Google Maps ได้เลย</p>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-3 border-t">
+          <button type="button" onclick="closeFormModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 rounded-xl text-sm font-medium">ยกเลิก</button>
+          <button type="submit" id="btnSave" class="px-5 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-sm font-medium">💾 บันทึกข้อมูล</button>
+        </div>
+      </form>
     </div>
   </div>
 
   <script>
-    const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbykQSYWA7E_R4cpFabV3IQB75fOQVmPdCNihy0J_qMZ4wHTXbBxhGsDcbFSpmj0yueRgQ/exec';
-    const DEFAULT_PIN = '1234';
+    // ====== ตั้งค่าเรียบร้อยแล้ว ======
+    const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbx_7-hYAWZOLHGABRpqBfdPeYxcB_IzUOK7seXd6hb3i2cNh9X1lscPwf5kn5EtlFXq/exec';
+    const DEFAULT_PIN = '06230';
+    // =================================
 
     let allData = [];
     let map, markersLayer;
+
+    function formatAddress(d) {
+      if (d.HouseNo || d.Moo || d.Subdistrict) {
+        const parts = [];
+        if (d.HouseNo) parts.push(`บ้านเลขที่ ${d.HouseNo}`);
+        if (d.Moo) parts.push(`หมู่ ${d.Moo}`);
+        if (d.Subdistrict) parts.push(`ต.${d.Subdistrict}`);
+        return parts.join(' ');
+      }
+      return d.Village || '-';
+    }
+
+    function getSubdistrict(d) {
+      if (d.Subdistrict) return String(d.Subdistrict).trim();
+      const v = String(d.Village || '');
+      const m = v.match(/ต\.?\s*([^\s,]+)/);
+      return m ? m[1] : v;
+    }
 
     function checkPin() {
       const val = document.getElementById('pinInput').value;
@@ -256,14 +286,8 @@
 
     async function loadData() {
       try {
-        const res = await fetch(`${SCRIPT_URL}?t=${Date.now()}`, { cache: 'no-store' });
-        const text = await res.text();
-        let json;
-        try {
-          json = JSON.parse(text);
-        } catch {
-          throw new Error('คำตอบจาก Apps Script ไม่ใช่ JSON (อาจติดหน้า Login หรือสิทธิ์ Deploy)');
-        }
+        const res = await fetch(`${SCRIPT_URL}?t=${Date.now()}`);
+        const json = await res.json();
         if (json.status === 'success') {
           allData = json.data || [];
           populateVillageFilter();
@@ -273,16 +297,16 @@
         }
       } catch (err) {
         console.error(err);
-        alert('ไม่สามารถโหลดข้อมูลได้:\n' + err.message);
+        alert('ไม่สามารถโหลดข้อมูลได้ กรุณาตรวจสอบสิทธิ์ Deploy ของ Apps Script (Who has access: Anyone)');
       }
     }
 
     function populateVillageFilter() {
       const sel = document.getElementById('filterVillage');
       const current = sel.value;
-      const villages = [...new Set(allData.map(d => d.Village).filter(Boolean))].sort();
-      sel.innerHTML = '<option value="">ทุกหมู่บ้าน/ตำบล</option>' +
-        villages.map(v => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join('');
+      const subdistricts = [...new Set(allData.map(d => getSubdistrict(d)).filter(Boolean))].sort();
+      sel.innerHTML = '<option value="">ทุกตำบล</option>' +
+        subdistricts.map(v => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join('');
       sel.value = current;
     }
 
@@ -293,11 +317,13 @@
       const eq = document.getElementById('filterEquip').value;
 
       const filtered = allData.filter(d => {
+        const addr = formatAddress(d).toLowerCase();
         const matchQ = !q ||
           String(d.Name || '').toLowerCase().includes(q) ||
+          addr.includes(q) ||
           String(d.Caregiver || '').toLowerCase().includes(q) ||
           String(d.Equipment || '').toLowerCase().includes(q);
-        const matchV = !v || d.Village === v;
+        const matchV = !v || getSubdistrict(d) === v;
         const matchG = !g || d.Group === g;
         const matchEq = !eq || String(d.Equipment || '').includes(eq);
         return matchQ && matchV && matchG && matchEq;
@@ -335,13 +361,16 @@
         });
 
         const gmapUrl = `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
+        const adlDisplay = (d.ADL !== '' && d.ADL !== null && d.ADL !== undefined) ? d.ADL : '-';
+        const ppsDisplay = (d.PPS !== '' && d.PPS !== null && d.PPS !== undefined) ? d.PPS : '-';
+        const ageDisplay = (d.Age !== '' && d.Age !== null && d.Age !== undefined) ? ` (อายุ ${d.Age} ปี)` : '';
         const popupHtml = `
           <div style="font-family: Sarabun, sans-serif; min-width: 200px;">
-            <div style="font-weight: bold; font-size: 15px; color: #0f766e;">${escapeHtml(d.Name)}</div>
-            <div style="font-size: 12px; color: #475569; margin-bottom: 4px;">${escapeHtml(d.Village || '')}</div>
+            <div style="font-weight: bold; font-size: 15px; color: #0f766e;">${escapeHtml(d.Name)}${escapeHtml(ageDisplay)}</div>
+            <div style="font-size: 12px; color: #475569; margin-bottom: 4px;">${escapeHtml(formatAddress(d))}</div>
             <div style="font-size: 12px;">
               <b>กลุ่ม:</b> <span style="color:${color}; font-weight:bold;">${escapeHtml(d.Group || '')}</span> |
-              <b>ADL:</b> ${escapeHtml(String(d.ADL || '-'))} | <b>PPS:</b> ${escapeHtml(String(d.PPS || '-'))}%
+              <b>ADL:</b> ${escapeHtml(String(adlDisplay))} | <b>PPS:</b> ${escapeHtml(String(ppsDisplay))}%
             </div>
             <div style="font-size: 12px; margin-top: 2px;"><b>อุปกรณ์:</b> ${escapeHtml(d.Equipment || '-')}</div>
             <div style="font-size: 12px; margin-top: 2px;"><b>ผู้ดูแล:</b> ${escapeHtml(d.Caregiver || '-')} (${escapeHtml(d.Phone || '-')})</div>
@@ -368,20 +397,23 @@
         tbody.innerHTML = '<tr><td colspan="7" class="text-center py-8 text-slate-400">ไม่พบข้อมูลผู้ป่วย</td></tr>';
         return;
       }
-      tbody.innerHTML = data.map(d => {
+      tbody.innerHTML = data.map((d, idx) => {
         const badge = d.Group === 'ติดเตียง'
           ? 'bg-red-100 text-red-700'
           : 'bg-amber-100 text-amber-700';
+        const adlDisplay = (d.ADL !== '' && d.ADL !== null && d.ADL !== undefined) ? d.ADL : '-';
+        const ppsDisplay = (d.PPS !== '' && d.PPS !== null && d.PPS !== undefined) ? d.PPS : '-';
+        const ageText = (d.Age !== '' && d.Age !== null && d.Age !== undefined) ? `<div class="text-xs text-slate-500 mt-0.5">อายุ ${escapeHtml(String(d.Age))} ปี</div>` : '';
         const hasCoord = d.Lat !== '' && d.Lng !== '' && !isNaN(parseFloat(d.Lat)) && !isNaN(parseFloat(d.Lng));
         const gmapUrl = hasCoord ? `https://www.google.com/maps/dir/?api=1&destination=${parseFloat(d.Lat)},${parseFloat(d.Lng)}` : '#';
 
         return `
           <tr class="hover:bg-slate-50 transition">
-            <td class="px-4 py-3 font-medium text-slate-800">${escapeHtml(d.Name || '')}</td>
-            <td class="px-4 py-3 text-slate-600">${escapeHtml(d.Village || '')}</td>
+            <td class="px-4 py-3 font-medium text-slate-800">${escapeHtml(d.Name || '')}${ageText}</td>
+            <td class="px-4 py-3 text-slate-600">${escapeHtml(formatAddress(d))}</td>
             <td class="px-4 py-3">
               <span class="px-2 py-0.5 rounded-full text-xs font-semibold ${badge}">${escapeHtml(d.Group || '')}</span>
-              <div class="text-xs text-slate-500 mt-1">ADL: ${escapeHtml(String(d.ADL || '-'))} | PPS: ${escapeHtml(String(d.PPS || '-'))}%</div>
+              <div class="text-xs text-slate-500 mt-1">ADL: ${escapeHtml(String(adlDisplay))} | PPS: ${escapeHtml(String(ppsDisplay))}%</div>
             </td>
             <td class="px-4 py-3 text-slate-600 text-xs">${escapeHtml(d.Equipment || '-')}</td>
             <td class="px-4 py-3 text-xs">
@@ -394,7 +426,7 @@
                 ? `<a href="${gmapUrl}" target="_blank" rel="noopener" class="inline-block px-2 py-1 bg-blue-50 text-blue-600 hover:bg-blue-100 rounded-lg text-xs font-medium mr-1">นำทาง</a>`
                 : `<span class="inline-block px-2 py-1 bg-slate-100 text-slate-400 rounded-lg text-xs mr-1">ไม่มีพิกัด</span>`
               }
-              <button onclick="editPatientById('${escapeHtml(String(d.ID || ''))}')" class="px-2 py-1 bg-amber-50 text-amber-600 hover:bg-amber-100 rounded-lg text-xs font-medium mr-1">แก้ไข</button>
+              <button onclick="editPatientByIndex(${idx})" class="px-2 py-1 bg-amber-50 text-amber-600 hover:bg-amber-100 rounded-lg text-xs font-medium mr-1">แก้ไข</button>
               <button onclick="deletePatient('${escapeHtml(String(d.ID || ''))}')" class="px-2 py-1 bg-red-50 text-red-600 hover:bg-red-100 rounded-lg text-xs font-medium">ลบ</button>
             </td>
           </tr>
@@ -412,23 +444,38 @@
     }
 
     function openFormModal() {
-      const modal = document.getElementById('formModal');
       document.getElementById('patientForm').reset();
       document.getElementById('fID').value = '';
       document.getElementById('fLastVisit').value = new Date().toISOString().slice(0, 10);
       document.getElementById('modalTitle').textContent = 'เพิ่มข้อมูลผู้ป่วยใหม่';
-      modal.classList.remove('hidden');
-      modal.scrollTop = 0;
-      document.body.classList.add('overflow-hidden');
+      document.getElementById('formModal').classList.remove('hidden');
     }
 
-    function editPatientById(id) {
-      const d = allData.find(item => String(item.ID) === String(id));
+    function editPatientByIndex(idx) {
+      const d = allData[idx];
       if (!d) return;
-      const modal = document.getElementById('formModal');
       document.getElementById('fID').value = d.ID || '';
       document.getElementById('fName').value = d.Name || '';
-      document.getElementById('fVillage').value = d.Village || '';
+      document.getElementById('fAge').value = (d.Age !== '' && d.Age !== null && d.Age !== undefined) ? d.Age : '';
+
+      // รองรับทั้งข้อมูลที่แยกคอลัมน์แล้ว และข้อมูลเดิมที่รวมอยู่ใน Village
+      let houseNo = d.HouseNo || '';
+      let moo = d.Moo || '';
+      let subdistrict = d.Subdistrict || '';
+      if (!houseNo && !moo && !subdistrict && d.Village) {
+        const v = String(d.Village);
+        const hMatch = v.match(/(?:บ้านเลขที่|เลขที่)\s*([^\s]+)/);
+        const mMatch = v.match(/หมู่\s*(\d+)/);
+        const sMatch = v.match(/ต\.?\s*([^\s,]+)/);
+        if (hMatch) houseNo = hMatch[1];
+        if (mMatch) moo = mMatch[1];
+        if (sMatch) subdistrict = sMatch[1];
+        if (!houseNo && !moo && !subdistrict) subdistrict = v;
+      }
+      document.getElementById('fHouseNo').value = houseNo;
+      document.getElementById('fMoo').value = moo;
+      document.getElementById('fSubdistrict').value = subdistrict;
+
       document.getElementById('fGroup').value = d.Group || 'ติดบ้าน';
       document.getElementById('fADL').value = d.ADL ?? '';
       document.getElementById('fPPS').value = d.PPS ?? '';
@@ -439,37 +486,21 @@
       document.getElementById('fLng').value = d.Lng ?? '';
       document.getElementById('fLastVisit').value = d.LastVisit ? String(d.LastVisit).slice(0, 10) : '';
       document.getElementById('modalTitle').textContent = 'แก้ไขข้อมูลผู้ป่วย';
-      modal.classList.remove('hidden');
-      modal.scrollTop = 0;
-      document.body.classList.add('overflow-hidden');
+      document.getElementById('formModal').classList.remove('hidden');
     }
 
     function closeFormModal() {
       document.getElementById('formModal').classList.add('hidden');
-      document.body.classList.remove('overflow-hidden');
     }
 
     function getCurrentLocation() {
-      if (!navigator.geolocation) {
-        return alert('เบราว์เซอร์นี้ไม่รองรับการดึงพิกัด GPS');
-      }
-      if (location.protocol === 'file:') {
-        return alert('เปิดไฟล์แบบ file:// อยู่ เบราว์เซอร์อาจบล็อก GPS แนะนำให้เปิดผ่าน https:// หรือกรอกพิกัดจาก Google Maps แทนครับ');
-      }
+      if (!navigator.geolocation) return alert('เบราว์เซอร์นี้ไม่รองรับการดึงพิกัด GPS');
       navigator.geolocation.getCurrentPosition(
         pos => {
           document.getElementById('fLat').value = pos.coords.latitude.toFixed(6);
           document.getElementById('fLng').value = pos.coords.longitude.toFixed(6);
         },
-        err => {
-          const reasons = {
-            1: 'ถูกปฏิเสธสิทธิ์ (กรุณาอนุญาต Location ในเบราว์เซอร์)',
-            2: 'ไม่สามารถระบุตำแหน่งได้ (ตรวจสอบ GPS / เครือข่าย)',
-            3: 'หมดเวลาการรอสัญญาณ GPS'
-          };
-          alert('ดึงพิกัดไม่สำเร็จ: ' + (reasons[err.code] || err.message));
-        },
-        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+        () => alert('ไม่สามารถดึงพิกัดได้ กรุณาเปิดสิทธิ์ Location/GPS บนอุปกรณ์')
       );
     }
 
@@ -479,10 +510,19 @@
       btn.disabled = true;
       btn.textContent = 'กำลังบันทึก...';
 
+      const houseNo = document.getElementById('fHouseNo').value.trim();
+      const moo = document.getElementById('fMoo').value.trim();
+      const subdistrict = document.getElementById('fSubdistrict').value.trim();
+      const combinedVillage = `บ้านเลขที่ ${houseNo} หมู่ ${moo} ต.${subdistrict}`;
+
       const payload = {
         ID: document.getElementById('fID').value,
         Name: document.getElementById('fName').value.trim(),
-        Village: document.getElementById('fVillage').value.trim(),
+        Age: document.getElementById('fAge').value,
+        HouseNo: houseNo,
+        Moo: moo,
+        Subdistrict: subdistrict,
+        Village: combinedVillage,
         Group: document.getElementById('fGroup').value,
         ADL: document.getElementById('fADL').value,
         PPS: document.getElementById('fPPS').value,
