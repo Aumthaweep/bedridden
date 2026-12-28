@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ทะเบียนผู้ป่วยติดบ้านติดเตียง & แผนที่เยี่ยมบ้าน</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Leaflet Map -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Sarabun', sans-serif; }
+    #map { height: 550px; width: 100%; border-radius: 0.75rem; z-index: 1; }
+    .custom-pin { display: flex; align-items: center; justify-content: center; border-radius: 50%; border: 2px solid white; box-shadow: 0 2px 6px rgba(0,0,0,0.4); color: white; font-weight: bold; font-size: 12px; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800">
+
+  <!-- PIN Lock Modal (PDPA Protection) -->
+  <div id="pinModal" class="fixed inset-0 bg-slate-900/90 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-sm w-full p-6 text-center">
+      <div class="w-14 h-14 bg-teal-100 text-teal-600 rounded-full flex items-center justify-center mx-auto mb-3 text-2xl">🔒</div>
+      <h2 class="text-xl font-bold text-slate-800">ยืนยันตัวตนเจ้าหน้าที่</h2>
+      <p class="text-sm text-slate-500 mb-4">กรุณากรอกรหัส PIN เพื่อเข้าดูข้อมูลผู้ป่วย (PDPA)</p>
+      <input id="pinInput" type="password" inputmode="numeric" maxlength="6" placeholder="รหัส PIN (ค่าเริ่มต้น: 1234)"
+        class="w-full text-center text-2xl tracking-widest border border-slate-300 rounded-xl px-4 py-2 mb-3 focus:outline-none focus:ring-2 focus:ring-teal-500"
+        onkeydown="if(event.key==='Enter') checkPin()">
+      <button onclick="checkPin()" class="w-full bg-teal-600 hover:bg-teal-700 text-white font-semibold py-2.5 rounded-xl transition">เข้าสู่ระบบ</button>
+      <p id="pinError" class="text-red-500 text-sm mt-2 hidden">รหัส PIN ไม่ถูกต้อง</p>
+    </div>
+  </div>
+
+  <!-- Main App -->
+  <div id="mainApp" class="hidden max-w-7xl mx-auto p-4 md:p-6">
+    <!-- Header -->
+    <header class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6 bg-white p-4 rounded-2xl shadow-sm border border-slate-200">
+      <div>
+        <h1 class="text-2xl font-bold text-teal-700 flex items-center gap-2">
+          <span>📍</span> ทะเบียนผู้ป่วยติดบ้านติดเตียง & แผนที่เยี่ยมบ้าน
+        </h1>
+        <p class="text-sm text-slate-500">ระบบติดตามอาการ พิกัด GPS และเชื่อมต่อนำทาง Google Maps</p>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button onclick="loadData()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-sm font-medium transition">
+          🔄 รีเฟรชข้อมูล
+        </button>
+        <button onclick="openFormModal()" class="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-sm font-medium transition shadow-sm">
+          ➕ เพิ่มผู้ป่วยใหม่
+        </button>
+      </div>
+    </header>
+
+    <!-- KPI Cards -->
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+      <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200">
+        <div class="text-sm text-slate-500">ผู้ป่วยทั้งหมด</div>
+        <div id="kpiTotal" class="text-3xl font-bold text-slate-800 mt-1">0</div>
+      </div>
+      <div class="bg-white p-4 rounded-2xl shadow-sm border border-red-200 bg-red-50/40">
+        <div class="text-sm text-red-600 font-medium">กลุ่มติดเตียง (สีแดง)</div>
+        <div id="kpiBedbound" class="text-3xl font-bold text-red-600 mt-1">0</div>
+      </div>
+      <div class="bg-white p-4 rounded-2xl shadow-sm border border-amber-200 bg-amber-50/40">
+        <div class="text-sm text-amber-600 font-medium">กลุ่มติดบ้าน (สีส้ม)</div>
+        <div id="kpiHomebound" class="text-3xl font-bold text-amber-600 mt-1">0</div>
+      </div>
+      <div class="bg-white p-4 rounded-2xl shadow-sm border border-purple-200 bg-purple-50/40">
+        <div class="text-sm text-purple-600 font-medium">PPS ≤ 30% (ต้องดูแลใกล้ชิด)</div>
+        <div id="kpiCritical" class="text-3xl font-bold text-purple-600 mt-1">0</div>
+      </div>
+    </div>
+
+    <!-- Filters -->
+    <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 mb-6 flex flex-col md:flex-row gap-3">
+      <input id="searchInput" type="text" placeholder="🔍 ค้นหาชื่อ, ผู้ดูแล, อุปกรณ์..." oninput="applyFilters()"
+        class="flex-1 border border-slate-300 rounded-xl px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">
+      <select id="filterVillage" onchange="applyFilters()" class="border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">
+        <option value="">ทุกหมู่บ้าน/ตำบล</option>
+      </select>
+      <select id="filterGroup" onchange="applyFilters()" class="border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">
+        <option value="">ทุกกลุ่มผู้ป่วย</option>
+        <option value="ติดเตียง">ติดเตียง</option>
+        <option value="ติดบ้าน">ติดบ้าน</option>
+      </select>
+      <select id="filterEquip" onchange="applyFilters()" class="border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">
+        <option value="">อุปกรณ์/การรักษาทั้งหมด</option>
+        <option value="แผลกดทับ">แผลกดทับ</option>
+        <option value="ท่อหลอดลมคอ">ท่อหลอดลมคอ</option>
+        <option value="ออกซิเจน">ออกซิเจน</option>
+        <option value="สายยาง">สายยางให้อาหาร (NG Tube)</option>
+      </select>
+    </div>
+
+    <!-- Map Section -->
+    <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 mb-6">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <h2 class="font-bold text-slate-700">🗺️ แผนที่พิกัดผู้ป่วย</h2>
+        <div class="flex items-center gap-4 text-xs text-slate-600">
+          <span class="flex items-center gap-1"><span class="w-3 h-3 rounded-full bg-red-600 inline-block"></span> ติดเตียง</span>
+          <span class="flex items-center gap-1"><span class="w-3 h-3 rounded-full bg-amber-500 inline-block"></span> ติดบ้าน</span>
+          <span class="text-slate-400">คลิกที่หมุดเพื่อดูรายละเอียดและกดนำทาง Google Maps</span>
+        </div>
+      </div>
+      <div id="map"></div>
+    </div>
+
+    <!-- Data Table -->
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+      <div class="p-4 border-b border-slate-200 flex justify-between items-center">
+        <h2 class="font-bold text-slate-700">📋 รายชื่อผู้ป่วย (<span id="filteredCount">0</span> ราย)</h2>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-sm">
+          <thead class="bg-slate-100 text-slate-600 uppercase text-xs">
+            <tr>
+              <th class="px-4 py-3">ชื่อ-สกุล</th>
+              <th class="px-4 py-3">หมู่บ้าน/ตำบล</th>
+              <th class="px-4 py-3">กลุ่ม / คะแนน</th>
+              <th class="px-4 py-3">อุปกรณ์/การรักษาพิเศษ</th>
+              <th class="px-4 py-3">ผู้ดูแล / เบอร์โทร</th>
+              <th class="px-4 py-3">เยี่ยมล่าสุด</th>
+              <th class="px-4 py-3 text-center">จัดการ / นำทาง</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody" class="divide-y divide-slate-200"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Form Modal -->
+  <div id="formModal" class="fixed inset-0 bg-slate-900/60 z-50 hidden flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl shadow-xl max-w-2xl w-full p-6 my-8">
+      <div class="flex justify-between items-center mb-4 pb-2 border-b">
+        <h3 id="modalTitle" class="text-xl font-bold text-teal-700">เพิ่มข้อมูลผู้ป่วย</h3>
+        <button onclick="closeFormModal()" class="text-slate-400 hover:text-slate-600 text-2xl">&times;</button>
+      </div>
+      <form id="patientForm" onsubmit="savePatient(event)" class="space-y-4">
+        <input type="hidden" id="fID">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-sm font-medium mb-1">ชื่อ-สกุล *</label>
+            <input id="fName" required type="text" class="w-full border rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-teal-500">
+          </div>
+          <div>
+            <label class="block text-sm font-medium mb-1">หมู่บ้าน/ตำบล *</label>
+            <input id="fVillage" required type="text" placeholder="เช่น หมู่ 1 บ้าน..." class="w-full border rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-teal-500">
+          </div>
+          <div>
+            <label class="block text-sm font-medium mb-1">กลุ่มผู้ป่วย *</label>
+            <select id="fGroup" class="w-full border rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-teal-500">
+              <option value="ติดเตียง">ติดเตียง</option>
+              <option value="ติดบ้าน">ติดบ้าน</option>
+            </select>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-sm font-medium mb-1">คะแนน ADL (0-20)</label>
+              <input id="fADL" type="number" min="0" max="20" class="w-full border rounded-xl px-3 py-2 text-sm">
+            </div>
+            <div>
+              <label class="block text-sm font-medium mb-1">PPS Score (%)</label>
+              <input id="fPPS" type="number" min="0" max="100" step="10" class="w-full border rounded-xl px-3 py-2 text-sm">
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium mb-1">อุปกรณ์/การรักษาพิเศษ (เช่น แผลกดทับ, ท่อหลอดลมคอ, ออกซิเจน)</label>
+          <input id="fEquipment" type="text" placeholder="คั่นด้วยเครื่องหมายจุลภาค เช่น แผลกดทับ, ออกซิเจน" class="w-full border rounded-xl px-3 py-2 text-sm">
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div>
+            <label class="block text-sm font-medium mb-1">ชื่อผู้ดูแล</label>
+            <input id="fCaregiver" type="text" class="w-full border rounded-xl px-3 py-2 text-sm">
+          </div>
+          <div>
+            <label class="block text-sm font-medium mb-1">เบอร์โทรผู้ดูแล</label>
+            <input id="fPhone" type="tel" class="w-full border rounded-xl px-3 py-2 text-sm">
+          </div>
+          <div>
+            <label class="block text-sm font-medium mb-1">วันเยี่ยมล่าสุด</label>
+            <input id="fLastVisit" type="date" class="w-full border rounded-xl px-3 py-2 text-sm">
+          </div>
+        </div>
+
+        <div class="bg-slate-50 p-3 rounded-xl border border-slate-200">
+          <div class="flex flex-wrap justify-between items-center gap-2 mb-2">
+            <label class="text-sm font-medium text-slate-700">📍 พิกัดบ้านผู้ป่วย (Latitude, Longitude)</label>
+            <button type="button" onclick="getCurrentLocation()" class="text-xs bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg transition">
+              ดึงพิกัด GPS ปัจจุบัน
+            </button>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <input id="fLat" type="text" placeholder="เช่น 17.88234" class="w-full border rounded-lg px-3 py-2 text-sm bg-white">
+            <input id="fLng" type="text" placeholder="เช่น 99.33456" class="w-full border rounded-lg px-3 py-2 text-sm bg-white">
+          </div>
+          <p class="text-xs text-slate-500 mt-1">* กด "ดึงพิกัด GPS ปัจจุบัน" ขณะอยู่หน้าบ้าน หรือกรอกพิกัดจาก Google Maps ได้เลย</p>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-3 border-t">
+          <button type="button" onclick="closeFormModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 rounded-xl text-sm font-medium">ยกเลิก</button>
+          <button type="submit" id="btnSave" class="px-5 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-sm font-medium">💾 บันทึกข้อมูล</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    // ====== ตั้งค่าเรียบร้อยแล้ว ======
+    const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbykQSYWA7E_R4cpFabV3IQB75fOQVmPdCNihy0J_qMZ4wHTXbBxhGsDcbFSpmj0yueRgQ/exec';
+    const DEFAULT_PIN = '1234';
+    // =================================
+
+    let allData = [];
+    let map, markersLayer;
+
+    function checkPin() {
+      const val = document.getElementById('pinInput').value;
+      if (val === DEFAULT_PIN) {
+        document.getElementById('pinModal').classList.add('hidden');
+        document.getElementById('mainApp').classList.remove('hidden');
+        initMap();
+        loadData();
+      } else {
+        document.getElementById('pinError').classList.remove('hidden');
+      }
+    }
+
+    function initMap() {
+      if (map) return;
+      map = L.map('map').setView([17.88, 99.33], 12);
+
+      const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap'
+      });
+      const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+        attribution: 'Tiles &copy; Esri'
+      });
+
+      osm.addTo(map);
+      L.control.layers({ 'แผนที่ถนน': osm, 'ภาพถ่ายดาวเทียม': sat }).addTo(map);
+      markersLayer = L.layerGroup().addTo(map);
+    }
+
+    async function loadData() {
+      try {
+        const res = await fetch(`${SCRIPT_URL}?t=${Date.now()}`);
+        const json = await res.json();
+        if (json.status === 'success') {
+          allData = json.data || [];
+          populateVillageFilter();
+          applyFilters();
+        } else {
+          alert(json.message || 'โหลดข้อมูลไม่สำเร็จ');
+        }
+      } catch (err) {
+        console.error(err);
+        alert('ไม่สามารถโหลดข้อมูลได้ กรุณาตรวจสอบสิทธิ์ Deploy ของ Apps Script (Who has access: Anyone)');
+      }
+    }
+
+    function populateVillageFilter() {
+      const sel = document.getElementById('filterVillage');
+      const current = sel.value;
+      const villages = [...new Set(allData.map(d => d.Village).filter(Boolean))].sort();
+      sel.innerHTML = '<option value="">ทุกหมู่บ้าน/ตำบล</option>' +
+        villages.map(v => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join('');
+      sel.value = current;
+    }
+
+    function applyFilters() {
+      const q = document.getElementById('searchInput').value.toLowerCase();
+      const v = document.getElementById('filterVillage').value;
+      const g = document.getElementById('filterGroup').value;
+      const eq = document.getElementById('filterEquip').value;
+
+      const filtered = allData.filter(d => {
+        const matchQ = !q ||
+          String(d.Name || '').toLowerCase().includes(q) ||
+          String(d.Caregiver || '').toLowerCase().includes(q) ||
+          String(d.Equipment || '').toLowerCase().includes(q);
+        const matchV = !v || d.Village === v;
+        const matchG = !g || d.Group === g;
+        const matchEq = !eq || String(d.Equipment || '').includes(eq);
+        return matchQ && matchV && matchG && matchEq;
+      });
+
+      updateKPIs(filtered);
+      renderTable(filtered);
+      renderMap(filtered);
+    }
+
+    function updateKPIs(data) {
+      document.getElementById('kpiTotal').textContent = data.length;
+      document.getElementById('kpiBedbound').textContent = data.filter(d => d.Group === 'ติดเตียง').length;
+      document.getElementById('kpiHomebound').textContent = data.filter(d => d.Group === 'ติดบ้าน').length;
+      document.getElementById('kpiCritical').textContent = data.filter(d => Number(d.PPS) > 0 && Number(d.PPS) <= 30).length;
+      document.getElementById('filteredCount').textContent = data.length;
+    }
+
+    function renderMap(data) {
+      markersLayer.clearLayers();
+      const bounds = [];
+
+      data.forEach(d => {
+        const lat = parseFloat(d.Lat);
+        const lng = parseFloat(d.Lng);
+        if (isNaN(lat) || isNaN(lng)) return;
+
+        const isBed = d.Group === 'ติดเตียง';
+        const color = isBed ? '#dc2626' : '#f59e0b';
+        const icon = L.divIcon({
+          className: '',
+          html: `<div class="custom-pin" style="background:${color}; width:28px; height:28px;">${isBed ? 'ต' : 'บ'}</div>`,
+          iconSize: [28, 28],
+          iconAnchor: [14, 14]
+        });
+
+        const gmapUrl = `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
+        const popupHtml = `
+          <div style="font-family: Sarabun, sans-serif; min-width: 200px;">
+            <div style="font-weight: bold; font-size: 15px; color: #0f766e;">${escapeHtml(d.Name)}</div>
+            <div style="font-size: 12px; color: #475569; margin-bottom: 4px;">${escapeHtml(d.Village || '')}</div>
+            <div style="font-size: 12px;">
+              <b>กลุ่ม:</b> <span style="color:${color}; font-weight:bold;">${escapeHtml(d.Group || '')}</span> |
+              <b>ADL:</b> ${escapeHtml(String(d.ADL || '-'))} | <b>PPS:</b> ${escapeHtml(String(d.PPS || '-'))}%
+            </div>
+            <div style="font-size: 12px; margin-top: 2px;"><b>อุปกรณ์:</b> ${escapeHtml(d.Equipment || '-')}</div>
+            <div style="font-size: 12px; margin-top: 2px;"><b>ผู้ดูแล:</b> ${escapeHtml(d.Caregiver || '-')} (${escapeHtml(d.Phone || '-')})</div>
+            <div style="margin-top: 8px;">
+              <a href="${gmapUrl}" target="_blank" rel="noopener" style="display:block; text-align:center; background:#2563eb; color:white; padding:6px 10px; border-radius:6px; text-decoration:none; font-size:12px; font-weight:bold;">
+                🧭 นำทางด้วย Google Maps
+              </a>
+            </div>
+          </div>
+        `;
+
+        L.marker([lat, lng], { icon }).bindPopup(popupHtml).addTo(markersLayer);
+        bounds.push([lat, lng]);
+      });
+
+      if (bounds.length > 0) {
+        map.fitBounds(bounds, { padding: [40, 40], maxZoom: 16 });
+      }
+    }
+
+    function renderTable(data) {
+      const tbody = document.getElementById('tableBody');
+      if (data.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" class="text-center py-8 text-slate-400">ไม่พบข้อมูลผู้ป่วย</td></tr>';
+        return;
+      }
+      tbody.innerHTML = data.map((d, idx) => {
+        const badge = d.Group === 'ติดเตียง'
+          ? 'bg-red-100 text-red-700'
+          : 'bg-amber-100 text-amber-700';
+        const hasCoord = d.Lat !== '' && d.Lng !== '' && !isNaN(parseFloat(d.Lat)) && !isNaN(parseFloat(d.Lng));
+        const gmapUrl = hasCoord ? `https://www.google.com/maps/dir/?api=1&destination=${parseFloat(d.Lat)},${parseFloat(d.Lng)}` : '#';
+
+        return `
+          <tr class="hover:bg-slate-50 transition">
+            <td class="px-4 py-3 font-medium text-slate-800">${escapeHtml(d.Name || '')}</td>
+            <td class="px-4 py-3 text-slate-600">${escapeHtml(d.Village || '')}</td>
+            <td class="px-4 py-3">
+              <span class="px-2 py-0.5 rounded-full text-xs font-semibold ${badge}">${escapeHtml(d.Group || '')}</span>
+              <div class="text-xs text-slate-500 mt-1">ADL: ${escapeHtml(String(d.ADL || '-'))} | PPS: ${escapeHtml(String(d.PPS || '-'))}%</div>
+            </td>
+            <td class="px-4 py-3 text-slate-600 text-xs">${escapeHtml(d.Equipment || '-')}</td>
+            <td class="px-4 py-3 text-xs">
+              <div>${escapeHtml(d.Caregiver || '-')}</div>
+              ${d.Phone ? `<a href="tel:${escapeHtml(String(d.Phone))}" class="text-teal-600 hover:underline">📞 ${escapeHtml(String(d.Phone))}</a>` : ''}
+            </td>
+            <td class="px-4 py-3 text-xs text-slate-500">${escapeHtml(String(d.LastVisit || '-'))}</td>
+            <td class="px-4 py-3 text-center whitespace-nowrap">
+              ${hasCoord
+                ? `<a href="${gmapUrl}" target="_blank" rel="noopener" class="inline-block px-2 py-1 bg-blue-50 text-blue-600 hover:bg-blue-100 rounded-lg text-xs font-medium mr-1">นำทาง</a>`
+                : `<span class="inline-block px-2 py-1 bg-slate-100 text-slate-400 rounded-lg text-xs mr-1">ไม่มีพิกัด</span>`
+              }
+              <button onclick="editPatientByIndex(${idx})" class="px-2 py-1 bg-amber-50 text-amber-600 hover:bg-amber-100 rounded-lg text-xs font-medium mr-1">แก้ไข</button>
+              <button onclick="deletePatient('${escapeHtml(String(d.ID || ''))}')" class="px-2 py-1 bg-red-50 text-red-600 hover:bg-red-100 rounded-lg text-xs font-medium">ลบ</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function openFormModal() {
+      document.getElementById('patientForm').reset();
+      document.getElementById('fID').value = '';
+      document.getElementById('fLastVisit').value = new Date().toISOString().slice(0, 10);
+      document.getElementById('modalTitle').textContent = 'เพิ่มข้อมูลผู้ป่วยใหม่';
+      document.getElementById('formModal').classList.remove('hidden');
+    }
+
+    function editPatientByIndex(idx) {
+      const d = allData[idx];
+      if (!d) return;
+      document.getElementById('fID').value = d.ID || '';
+      document.getElementById('fName').value = d.Name || '';
+      document.getElementById('fVillage').value = d.Village || '';
+      document.getElementById('fGroup').value = d.Group || 'ติดบ้าน';
+      document.getElementById('fADL').value = d.ADL ?? '';
+      document.getElementById('fPPS').value = d.PPS ?? '';
+      document.getElementById('fEquipment').value = d.Equipment || '';
+      document.getElementById('fCaregiver').value = d.Caregiver || '';
+      document.getElementById('fPhone').value = d.Phone || '';
+      document.getElementById('fLat').value = d.Lat ?? '';
+      document.getElementById('fLng').value = d.Lng ?? '';
+      document.getElementById('fLastVisit').value = d.LastVisit ? String(d.LastVisit).slice(0, 10) : '';
+      document.getElementById('modalTitle').textContent = 'แก้ไขข้อมูลผู้ป่วย';
+      document.getElementById('formModal').classList.remove('hidden');
+    }
+
+    function closeFormModal() {
+      document.getElementById('formModal').classList.add('hidden');
+    }
+
+    function getCurrentLocation() {
+      if (!navigator.geolocation) return alert('เบราว์เซอร์นี้ไม่รองรับการดึงพิกัด GPS');
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          document.getElementById('fLat').value = pos.coords.latitude.toFixed(6);
+          document.getElementById('fLng').value = pos.coords.longitude.toFixed(6);
+        },
+        () => alert('ไม่สามารถดึงพิกัดได้ กรุณาเปิดสิทธิ์ Location/GPS บนอุปกรณ์')
+      );
+    }
+
+    async function savePatient(e) {
+      e.preventDefault();
+      const btn = document.getElementById('btnSave');
+      btn.disabled = true;
+      btn.textContent = 'กำลังบันทึก...';
+
+      const payload = {
+        ID: document.getElementById('fID').value,
+        Name: document.getElementById('fName').value.trim(),
+        Village: document.getElementById('fVillage').value.trim(),
+        Group: document.getElementById('fGroup').value,
+        ADL: document.getElementById('fADL').value,
+        PPS: document.getElementById('fPPS').value,
+        Equipment: document.getElementById('fEquipment').value.trim(),
+        Caregiver: document.getElementById('fCaregiver').value.trim(),
+        Phone: document.getElementById('fPhone').value.trim(),
+        Lat: document.getElementById('fLat').value.trim(),
+        Lng: document.getElementById('fLng').value.trim(),
+        LastVisit: document.getElementById('fLastVisit').value
+      };
+
+      try {
+        await fetch(SCRIPT_URL, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        });
+        closeFormModal();
+        setTimeout(() => loadData(), 1000);
+      } catch (err) {
+        alert('เกิดข้อผิดพลาดในการบันทึกข้อมูล');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '💾 บันทึกข้อมูล';
+      }
+    }
+
+    async function deletePatient(id) {
+      if (!confirm('ยืนยันการลบข้อมูลผู้ป่วยรายนี้?')) return;
+      await fetch(SCRIPT_URL, {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'delete', ID: id })
+      });
+      setTimeout(() => loadData(), 1000);
+    }
+  </script>
+</body>
+</html>
