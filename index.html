@@ -11,6 +11,10 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <!-- Chart.js -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- Flatpickr (ปฏิทินภาษาไทย) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+  <script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/l10n/th.js"></script>
   <!-- Google Fonts -->
   <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <style>
@@ -233,7 +237,7 @@
           </div>
           <div>
             <label class="block text-sm font-medium mb-1">วันเยี่ยมล่าสุด</label>
-            <input id="fLastVisit" type="date" class="w-full border rounded-xl px-3 py-2 text-sm">
+            <input id="fLastVisit" type="text" placeholder="เช่น 24 ธ.ค. 69" readonly class="w-full border rounded-xl px-3 py-2 text-sm bg-white cursor-pointer focus:ring-2 focus:ring-teal-500">
           </div>
         </div>
 
@@ -268,6 +272,70 @@
     let allData = [];
     let map, markersLayer;
     let villageChart = null;
+    let lastVisitPicker = null;
+    const THAI_MONTHS_SHORT = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+
+    function formatThaiShortDate(dateObj) {
+      if (!dateObj || isNaN(dateObj.getTime())) return '';
+      const d = dateObj.getDate();
+      const m = THAI_MONTHS_SHORT[dateObj.getMonth()];
+      const y = String(dateObj.getFullYear() + 543).slice(-2);
+      return `${d} ${m} ${y}`;
+    }
+
+    function initLastVisitPicker() {
+      if (lastVisitPicker || typeof flatpickr === 'undefined') return;
+      lastVisitPicker = flatpickr('#fLastVisit', {
+        locale: 'th',
+        dateFormat: 'Y-m-d',
+        altInput: true,
+        altInputClass: 'w-full border rounded-xl px-3 py-2 text-sm bg-white cursor-pointer focus:ring-2 focus:ring-teal-500',
+        formatDate: (date, format, locale) => {
+          if (format === 'Y-m-d') {
+            const y = date.getFullYear();
+            const m = String(date.getMonth() + 1).padStart(2, '0');
+            const d = String(date.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+          }
+          return formatThaiShortDate(date);
+        },
+        altFormat: 'j M y',
+        onReady: (_, __, fp) => {
+          if (fp.currentYearElement) {
+            fp.currentYearElement.value = fp.currentYear + 543;
+          }
+        },
+        onYearChange: (_, __, fp) => {
+          if (fp.currentYearElement) {
+            fp.currentYearElement.value = fp.currentYear + 543;
+          }
+        },
+        onMonthChange: (_, __, fp) => {
+          if (fp.currentYearElement) {
+            fp.currentYearElement.value = fp.currentYear + 543;
+          }
+        }
+      });
+    }
+
+    function setLastVisitValue(val) {
+      initLastVisitPicker();
+      if (lastVisitPicker) {
+        if (val) {
+          const d = new Date(val);
+          if (!isNaN(d.getTime())) {
+            lastVisitPicker.setDate(d, true);
+          } else {
+            lastVisitPicker.setDate(String(val).slice(0, 10), true);
+          }
+        } else {
+          lastVisitPicker.clear();
+        }
+      } else {
+        document.getElementById('fLastVisit').value = val ? String(val).slice(0, 10) : '';
+      }
+    }
+
     function formatAddress(d) {
       if (d.HouseNo || d.Moo || d.Subdistrict) {
         const parts = [];
@@ -293,6 +361,31 @@
       const v = String(d.Village || '');
       const m = v.match(/หมู่\s*(\d+)/);
       return m ? m[1] : '';
+    }
+
+    // แปลงวันที่เยี่ยมล่าสุดเป็นรูปแบบ วัน เดือนย่อ พ.ศ.2หลัก พร้อมจำนวนวันที่ผ่านมา เช่น 24 ธ.ค. 69 (5 วัน)
+    function formatLastVisit(dateVal) {
+      if (!dateVal) return '-';
+      const d = new Date(dateVal);
+      if (isNaN(d.getTime())) return String(dateVal);
+
+      const months = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+      const day = d.getDate();
+      const month = months[d.getMonth()];
+      const year = String(d.getFullYear() + 543).slice(-2);
+
+      // คำนวณจำนวนวันที่ผ่านมาจากวันเยี่ยมล่าสุด (เทียบระดับวันตามเวลาท้องถิ่น)
+      const visitDate = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+      const now = new Date();
+      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const diffDays = Math.floor((today - visitDate) / (1000 * 60 * 60 * 24));
+
+      let daysText = '';
+      if (diffDays === 0) daysText = '(วันนี้)';
+      else if (diffDays > 0) daysText = `(${diffDays} วัน)`;
+      else daysText = `(อีก ${Math.abs(diffDays)} วัน)`;
+
+      return `${day} ${month} ${year} ${daysText}`;
     }
 
     function checkPin() {
@@ -584,7 +677,7 @@
               <div>${escapeHtml(d.Caregiver || '-')}</div>
               ${d.Phone ? `<a href="tel:${escapeHtml(String(d.Phone))}" class="text-teal-600 hover:underline">📞 ${escapeHtml(String(d.Phone))}</a>` : ''}
             </td>
-            <td class="px-4 py-3 text-xs text-slate-500">${escapeHtml(String(d.LastVisit || '-'))}</td>
+            <td class="px-4 py-3 text-xs text-slate-600 whitespace-nowrap">${escapeHtml(formatLastVisit(d.LastVisit))}</td>
             <td class="px-4 py-3 text-center whitespace-nowrap">
               ${hasCoord
                 ? `<a href="${gmapUrl}" target="_blank" rel="noopener" class="inline-block px-2 py-1 bg-blue-50 text-blue-600 hover:bg-blue-100 rounded-lg text-xs font-medium mr-1">นำทาง</a>`
@@ -610,7 +703,7 @@
     function openFormModal() {
       document.getElementById('patientForm').reset();
       document.getElementById('fID').value = '';
-      document.getElementById('fLastVisit').value = new Date().toISOString().slice(0, 10);
+      setLastVisitValue(new Date());
       document.getElementById('modalTitle').textContent = 'เพิ่มข้อมูลผู้ป่วยใหม่';
       document.getElementById('formModal').classList.remove('hidden');
     }
@@ -648,7 +741,7 @@
       document.getElementById('fPhone').value = d.Phone || '';
       document.getElementById('fLat').value = d.Lat ?? '';
       document.getElementById('fLng').value = d.Lng ?? '';
-      document.getElementById('fLastVisit').value = d.LastVisit ? String(d.LastVisit).slice(0, 10) : '';
+      setLastVisitValue(d.LastVisit);
       document.getElementById('modalTitle').textContent = 'แก้ไขข้อมูลผู้ป่วย';
       document.getElementById('formModal').classList.remove('hidden');
     }
