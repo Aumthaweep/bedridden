@@ -9,6 +9,8 @@
   <!-- Leaflet Map -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <!-- Google Fonts -->
   <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <style>
@@ -80,6 +82,9 @@
       <select id="filterVillage" onchange="applyFilters()" class="border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">
         <option value="">ทุกตำบล</option>
       </select>
+      <select id="filterMoo" onchange="applyFilters()" class="border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">
+        <option value="">ทุกหมู่</option>
+      </select>
       <select id="filterGroup" onchange="applyFilters()" class="border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">
         <option value="">ทุกกลุ่มผู้ป่วย</option>
         <option value="ติดเตียง">ติดเตียง</option>
@@ -92,6 +97,25 @@
         <option value="ออกซิเจน">ออกซิเจน</option>
         <option value="สายยาง">สายยางให้อาหาร (NG Tube)</option>
       </select>
+    </div>
+
+    <!-- Chart Section -->
+    <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 mb-6">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div class="flex items-center gap-3">
+          <h2 class="font-bold text-slate-700">📊 กราฟจำนวนผู้ป่วยติดบ้านติดเตียงแยกตามหมู่บ้าน</h2>
+          <button id="toggleChartBtn" type="button" onclick="toggleChart()" class="px-3 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-medium transition">
+            🙈 ซ่อนกราฟ
+          </button>
+        </div>
+        <div id="chartLegendHint" class="flex items-center gap-4 text-xs text-slate-600">
+          <span class="flex items-center gap-1"><span class="w-3 h-3 rounded-sm bg-red-600 inline-block"></span> ติดเตียง</span>
+          <span class="flex items-center gap-1"><span class="w-3 h-3 rounded-sm bg-amber-500 inline-block"></span> ติดบ้าน</span>
+        </div>
+      </div>
+      <div id="chartContainer" class="relative w-full h-72 md:h-80">
+        <canvas id="villageChart"></canvas>
+      </div>
     </div>
 
     <!-- Map Section -->
@@ -242,7 +266,7 @@
 
     let allData = [];
     let map, markersLayer;
-
+    let villageChart = null;
     function formatAddress(d) {
       if (d.HouseNo || d.Moo || d.Subdistrict) {
         const parts = [];
@@ -259,6 +283,15 @@
       const v = String(d.Village || '');
       const m = v.match(/ต\.?\s*([^\s,]+)/);
       return m ? m[1] : v;
+    }
+
+    function getMoo(d) {
+      if (d.Moo !== undefined && d.Moo !== null && String(d.Moo).trim() !== '') {
+        return String(d.Moo).trim();
+      }
+      const v = String(d.Village || '');
+      const m = v.match(/หมู่\s*(\d+)/);
+      return m ? m[1] : '';
     }
 
     function checkPin() {
@@ -301,6 +334,15 @@
       }
     }
 
+    function toggleChart() {
+      const chartContainer = document.getElementById('chartContainer');
+      const legendHint = document.getElementById('chartLegendHint');
+      const btn = document.getElementById('toggleChartBtn');
+      const isHidden = chartContainer.classList.toggle('hidden');
+      legendHint.classList.toggle('hidden', isHidden);
+      btn.textContent = isHidden ? '📊 แสดงกราฟ' : '🙈 ซ่อนกราฟ';
+    }
+
     async function loadData() {
       try {
         const res = await fetch(`${SCRIPT_URL}?t=${Date.now()}`);
@@ -325,11 +367,20 @@
       sel.innerHTML = '<option value="">ทุกตำบล</option>' +
         subdistricts.map(v => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join('');
       sel.value = current;
+
+      const mooSel = document.getElementById('filterMoo');
+      const currentMoo = mooSel.value;
+      const moos = [...new Set(allData.map(d => getMoo(d)).filter(Boolean))]
+        .sort((a, b) => Number(a) - Number(b) || a.localeCompare(b));
+      mooSel.innerHTML = '<option value="">ทุกหมู่</option>' +
+        moos.map(m => `<option value="${escapeHtml(m)}">หมู่ ${escapeHtml(m)}</option>`).join('');
+      mooSel.value = currentMoo;
     }
 
     function applyFilters() {
       const q = document.getElementById('searchInput').value.toLowerCase();
       const v = document.getElementById('filterVillage').value;
+      const moo = document.getElementById('filterMoo').value;
       const g = document.getElementById('filterGroup').value;
       const eq = document.getElementById('filterEquip').value;
 
@@ -341,14 +392,105 @@
           String(d.Caregiver || '').toLowerCase().includes(q) ||
           String(d.Equipment || '').toLowerCase().includes(q);
         const matchV = !v || getSubdistrict(d) === v;
+        const matchMoo = !moo || getMoo(d) === moo;
         const matchG = !g || d.Group === g;
         const matchEq = !eq || String(d.Equipment || '').includes(eq);
-        return matchQ && matchV && matchG && matchEq;
+        return matchQ && matchV && matchMoo && matchG && matchEq;
       });
 
       updateKPIs(filtered);
+      renderChart(filtered);
       renderTable(filtered);
       renderMap(filtered);
+    }
+
+    function renderChart(data) {
+      const canvas = document.getElementById('villageChart');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+
+      const mooMap = {};
+      data.forEach(d => {
+        const moo = getMoo(d) || 'ไม่ระบุหมู่';
+        if (!mooMap[moo]) mooMap[moo] = { bed: 0, home: 0 };
+        if (d.Group === 'ติดเตียง') mooMap[moo].bed++;
+        else if (d.Group === 'ติดบ้าน') mooMap[moo].home++;
+      });
+
+      const sortedMoos = Object.keys(mooMap).sort((a, b) => {
+        if (a === 'ไม่ระบุหมู่') return 1;
+        if (b === 'ไม่ระบุหมู่') return -1;
+        return (Number(a) - Number(b)) || a.localeCompare(b);
+      });
+
+      const labels = sortedMoos.map(m => (m === 'ไม่ระบุหมู่' ? m : `หมู่ ${m}`));
+      const bedData = sortedMoos.map(m => mooMap[m].bed);
+      const homeData = sortedMoos.map(m => mooMap[m].home);
+
+      if (villageChart) {
+        villageChart.destroy();
+      }
+
+      villageChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: labels,
+          datasets: [
+            {
+              label: 'ติดเตียง',
+              data: bedData,
+              backgroundColor: '#dc2626',
+              borderRadius: 4
+            },
+            {
+              label: 'ติดบ้าน',
+              data: homeData,
+              backgroundColor: '#f59e0b',
+              borderRadius: 4
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: {
+              position: 'top',
+              labels: { font: { family: 'Sarabun', size: 13 } }
+            },
+            tooltip: {
+              titleFont: { family: 'Sarabun' },
+              bodyFont: { family: 'Sarabun' },
+              footerFont: { family: 'Sarabun', weight: 'bold' },
+              callbacks: {
+                footer: (items) => {
+                  const total = items.reduce((sum, item) => sum + item.parsed.y, 0);
+                  return `รวมทั้งหมด: ${total} คน`;
+                }
+              }
+            }
+          },
+          scales: {
+            x: {
+              stacked: true,
+              ticks: { font: { family: 'Sarabun', size: 12 } }
+            },
+            y: {
+              stacked: true,
+              beginAtZero: true,
+              ticks: {
+                stepSize: 1,
+                font: { family: 'Sarabun', size: 12 }
+              },
+              title: {
+                display: true,
+                text: 'จำนวนผู้ป่วย (คน)',
+                font: { family: 'Sarabun', size: 12 }
+              }
+            }
+          }
+        }
+      });
     }
 
     function updateKPIs(data) {
